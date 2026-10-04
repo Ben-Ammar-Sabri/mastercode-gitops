@@ -1,0 +1,66 @@
+# Environnement local : cluster minikube `mastercode`.
+#
+# Images : construites par le pipeline pour cet environnement (Supabase =
+# http://supabase.mastercode.localhost) et tirées de Docker Hub (Secret
+# `dockerhub-pull`).
+# Accès : http://mastercode.localhost et http://supabase.mastercode.localhost
+# (les navigateurs envoient *.localhost vers 127.0.0.1 ; minikube publie les
+# ports 80/443 de l'hôte).
+#
+# Prérequis (une fois par cluster), voir setup.sh :
+#   - Secret `supabase` depuis .env.k8s.local (hors Git) ;
+#   - règle DNS : supabase.mastercode.localhost -> contrôleur Ingress, pour que
+#     le serveur Next.js (dans le pod) joigne Supabase par la même URL que le
+#     navigateur.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: mastercode
+
+resources:
+  - ../../base
+
+# Images publiées par le pipeline (repo privé, un tag par composant) et
+# désignées PAR DIGEST : le cluster exécute exactement l'image signée.
+# Mises à jour par Jenkins à partir de la brique 14c.
+images:
+  - name: mastercode
+    newName: docker.io/sabri0044/mastercode
+    newTag: app-a9e6fd7
+    digest: sha256:4e66a8c898368825b02cd1993b86b865c21a3e6d4b5bdcd38e868104a324890f
+  - name: mastercode-supabase-db
+    newName: docker.io/sabri0044/mastercode
+    newTag: db-a9e6fd7
+    digest: sha256:86c2fa1c579a48d0d39071954ec104388def1e0b5599a150806cf5d341596028
+  - name: mastercode-supabase-kong
+    newName: docker.io/sabri0044/mastercode
+    newTag: kong-a9e6fd7
+    digest: sha256:aad80d9748e0b47acde50a599a6b0272219ae7139c529c85a3ac06ce03d22413
+  - name: mastercode-supabase-migrate
+    newName: docker.io/sabri0044/mastercode
+    newTag: migrate-a9e6fd7
+    digest: sha256:1fd6a7578e67c611e53f57ec724dc0975968355c790c515bf4c6767b460ae72a
+
+# URL publiques de cet environnement (lues par auth).
+configMapGenerator:
+  - name: supabase-urls
+    literals:
+      - API_EXTERNAL_URL=http://supabase.mastercode.localhost
+      - SITE_URL=http://mastercode.localhost
+      - ADDITIONAL_REDIRECT_URLS=http://mastercode.localhost/auth/callback
+
+patches:
+  - target:
+      kind: Ingress
+      name: app
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: mastercode.localhost
+  - target:
+      kind: Ingress
+      name: kong
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: supabase.mastercode.localhost

@@ -1,0 +1,19 @@
+# Interface web d'Argo CD : http://argocd.mastercode.localhost
+# (suivi de l'état et captures ; le pilotage reste en CLI / Git).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: argocd-server
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: argocd.mastercode.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: argocd-server
+                port:
+                  name: http

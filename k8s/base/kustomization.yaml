@@ -1,0 +1,25 @@
+# Base Kubernetes de MasterCode : commune à tous les environnements.
+# Chaque environnement (minikube, puis EKS) est une surcouche dans
+# k8s/overlays/<env>, qui fixe l'image, les noms d'hôte, etc.
+#
+#   kubectl apply -k k8s/overlays/minikube
+#
+# Prérequis hors Git : les Secrets `dockerhub-pull` et `supabase` (POSTGRES_PASSWORD, JWT_SECRET,
+# ANON_KEY, SERVICE_ROLE_KEY) dans le namespace mastercode.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: mastercode
+
+resources:
+  - namespace.yaml
+  - serviceaccount.yaml
+  - app/deployment.yaml
+  - app/service.yaml
+  - app/ingress.yaml
+  - supabase/db.yaml
+  - supabase/auth.yaml
+  - supabase/rest.yaml
+  - supabase/kong.yaml
+  - supabase/migrate.yaml
+  - network-policies.yaml

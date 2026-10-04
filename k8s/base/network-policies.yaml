@@ -1,0 +1,173 @@
+# Pare-feu entre les pods du namespace (appliqué par Calico).
+#
+# 1. Tout est interdit, en entrée comme en sortie.
+# 2. On n'ouvre que les flux nécessaires :
+#
+#   contrôleur Ingress ──► app:3000, kong:8000
+#   app ──► contrôleur Ingress:80   (le serveur Next joint Supabase par son
+#                                    URL publique, qui passe par l'Ingress)
+#   kong ──► auth:9999, rest:3000
+#   migrate ──► auth:9999 (attente), db:5432
+#   auth, rest ──► db:5432
+#   tous ──► DNS du cluster (kube-dns:53)
+#
+# Exemple : un attaquant qui prend le contrôle de l'app ne peut pas joindre
+# Postgres, auth ni rest directement.
+# Aucune sortie vers Internet : à ouvrir le jour où une clé OpenAI est ajoutée.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: app
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/component: app }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: ingress-nginx }
+      ports:
+        - { protocol: TCP, port: 3000 }
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: ingress-nginx }
+          podSelector:
+            matchLabels: { app.kubernetes.io/component: controller }
+      ports:
+        - { protocol: TCP, port: 80 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kong
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/component: kong }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: ingress-nginx }
+      ports:
+        - { protocol: TCP, port: 8000 }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/component: auth }
+      ports:
+        - { protocol: TCP, port: 9999 }
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/component: rest }
+      ports:
+        - { protocol: TCP, port: 3000 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: auth
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/component: auth }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/component: kong }
+        - podSelector:
+            matchLabels: { app.kubernetes.io/component: migrate }
+      ports:
+        - { protocol: TCP, port: 9999 }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/component: db }
+      ports:
+        - { protocol: TCP, port: 5432 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rest
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/component: rest }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/component: kong }
+      ports:
+        - { protocol: TCP, port: 3000 }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/component: db }
+      ports:
+        - { protocol: TCP, port: 5432 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/component: db }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/component: auth }
+        - podSelector:
+            matchLabels: { app.kubernetes.io/component: rest }
+        - podSelector:
+            matchLabels: { app.kubernetes.io/component: migrate }
+      ports:
+        - { protocol: TCP, port: 5432 }
+  # Aucune sortie (hors DNS, via allow-dns).
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: migrate
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/component: migrate }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/component: auth }
+      ports:
+        - { protocol: TCP, port: 9999 }
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/component: db }
+      ports:
+        - { protocol: TCP, port: 5432 }

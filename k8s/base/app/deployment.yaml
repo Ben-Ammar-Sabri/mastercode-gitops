@@ -1,0 +1,41 @@
+# L'app Next.js : 2 copies, remplacées une par une lors d'une mise à jour.
+# L'image est propre à un environnement (NEXT_PUBLIC_* inlinées au build) :
+# son nom/tag est fixé par la surcouche (bloc `images:` de Kustomize).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  labels:
+    app.kubernetes.io/name: mastercode
+    app.kubernetes.io/component: app
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mastercode
+      app.kubernetes.io/component: app
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mastercode
+        app.kubernetes.io/component: app
+    spec:
+      containers:
+        - name: app
+          image: mastercode
+          ports:
+            - name: http
+              containerPort: 3000
+          # readiness : pas de trafic tant que /api/health ne répond pas.
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 5
+          # liveness : redémarrage si /api/health ne répond plus.
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10

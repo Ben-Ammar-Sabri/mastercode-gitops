@@ -1,0 +1,32 @@
+# Installation d'Argo CD (une fois par cluster) :
+#
+#   kubectl apply -k bootstrap/argocd --server-side --force-conflicts
+#
+# install.yaml = manifest officiel v3.5.3, copié tel quel
+#   https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.3/manifests/install.yaml
+#   sha256 7efe2d6bbc03f63623640f1e4198f16c84009d510fb810ef71e56df1b7614ba9
+# Monter de version = remplacer ce fichier (et cette empreinte) volontairement.
+# --server-side : les CRD d'Argo CD dépassent la taille d'annotation de
+# `kubectl apply` classique.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: argocd
+
+resources:
+  - namespace.yaml
+  - install.yaml
+  - ingress.yaml
+
+patches:
+  # L'interface est servie en HTTP derrière l'Ingress (local, pas de TLS).
+  - target:
+      kind: ConfigMap
+      name: argocd-cmd-params-cm
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: argocd-cmd-params-cm
+      data:
+        server.insecure: "true"

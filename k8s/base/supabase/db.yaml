@@ -1,0 +1,100 @@
+# Postgres (image supabase/postgres + rôles Supabase) DANS le cluster.
+# StatefulSet : identité et disques stables ; les données survivent aux
+# redémarrages du pod (PersistentVolumeClaims), pas à la suppression du
+# cluster.
+# Secrets : Secret `supabase` (créé hors Git depuis .env.<env>.local).
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  labels:
+    app.kubernetes.io/name: mastercode
+    app.kubernetes.io/component: db
+spec:
+  # Headless : `db` résout directement vers le pod du StatefulSet.
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: mastercode
+    app.kubernetes.io/component: db
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+  labels:
+    app.kubernetes.io/name: mastercode
+    app.kubernetes.io/component: db
+spec:
+  serviceName: db
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mastercode
+      app.kubernetes.io/component: db
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mastercode
+        app.kubernetes.io/component: db
+    spec:
+      # Docker recopie le contenu de l'image dans un volume neuf, pas
+      # Kubernetes : sans cette copie, le disque vide monté sur
+      # /etc/postgresql-custom masque les fichiers que postgresql.conf inclut.
+      # Copie seulement si le disque est vide : au redémarrage, les fichiers
+      # existants (dont la clé pgsodium) sont conservés.
+      initContainers:
+        - name: init-config
+          image: mastercode-supabase-db
+          command:
+            - sh
+            - -c
+            - "[ -e /mnt/config/supautils.conf ] || cp -a /etc/postgresql-custom/. /mnt/config/"
+          volumeMounts:
+            - name: config
+              mountPath: /mnt/config
+      containers:
+        - name: db
+          image: mastercode-supabase-db
+          args: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf", "-c", "log_min_messages=fatal"]
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: supabase, key: POSTGRES_PASSWORD } }
+            - name: PGPASSWORD
+              valueFrom: { secretKeyRef: { name: supabase, key: POSTGRES_PASSWORD } }
+            - { name: POSTGRES_HOST, value: /var/run/postgresql }
+            - { name: PGPORT, value: "5432" }
+            - { name: POSTGRES_PORT, value: "5432" }
+            - { name: PGDATABASE, value: postgres }
+            - { name: POSTGRES_DB, value: postgres }
+            - { name: JWT_EXP, value: "3600" }
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres", "-h", "localhost"]
+            periodSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            # Clé de déchiffrement pgsodium, conservée entre redémarrages.
+            - name: config
+              mountPath: /etc/postgresql-custom
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi
+    - metadata:
+        name: config
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 16Mi

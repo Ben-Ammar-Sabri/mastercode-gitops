@@ -1,0 +1,22 @@
+# Entrée depuis l'extérieur du cluster. Le nom d'hôte dépend de
+# l'environnement : fixé par la surcouche.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: app
+  labels:
+    app.kubernetes.io/name: mastercode
+    app.kubernetes.io/component: app
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: app.example
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: app
+                port:
+                  name: http

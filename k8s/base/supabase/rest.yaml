@@ -1,0 +1,60 @@
+# PostgREST : API REST du schéma public, filtrée par la RLS.
+apiVersion: v1
+kind: Service
+metadata:
+  name: rest
+  labels:
+    app.kubernetes.io/name: mastercode
+    app.kubernetes.io/component: rest
+spec:
+  selector:
+    app.kubernetes.io/name: mastercode
+    app.kubernetes.io/component: rest
+  ports:
+    - name: http
+      port: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rest
+  labels:
+    app.kubernetes.io/name: mastercode
+    app.kubernetes.io/component: rest
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mastercode
+      app.kubernetes.io/component: rest
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mastercode
+        app.kubernetes.io/component: rest
+    spec:
+      containers:
+        - name: rest
+          image: postgrest/postgrest:v14.17
+          args: ["postgrest"]
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: supabase, key: POSTGRES_PASSWORD } }
+            - name: PGRST_JWT_SECRET
+              valueFrom: { secretKeyRef: { name: supabase, key: JWT_SECRET } }
+            - name: PGRST_DB_URI
+              value: postgres://authenticator:$(POSTGRES_PASSWORD)@db:5432/postgres
+            - { name: PGRST_DB_SCHEMAS, value: public }
+            - { name: PGRST_DB_MAX_ROWS, value: "1000" }
+            - { name: PGRST_DB_EXTRA_SEARCH_PATH, value: public }
+            - { name: PGRST_DB_ANON_ROLE, value: anon }
+            - { name: PGRST_ADMIN_SERVER_PORT, value: "3001" }
+            - { name: PGRST_ADMIN_SERVER_HOST, value: localhost }
+            - { name: PGRST_DB_USE_LEGACY_GUCS, value: "false" }
+            - { name: PGRST_APP_SETTINGS_JWT_EXP, value: "3600" }
+          readinessProbe:
+            exec: { command: ["postgrest", "--ready"] }
+            periodSeconds: 5

@@ -1,0 +1,83 @@
+# Kong : passerelle unique (/auth/v1 -> auth, /rest/v1 -> rest), vérifie la
+# clé API. Config déclarative intégrée à l'image (supabase/docker/kong.yml),
+# qui vise les Services `auth:9999` et `rest:3000`.
+apiVersion: v1
+kind: Service
+metadata:
+  name: kong
+  labels:
+    app.kubernetes.io/name: mastercode
+    app.kubernetes.io/component: kong
+spec:
+  selector:
+    app.kubernetes.io/name: mastercode
+    app.kubernetes.io/component: kong
+  ports:
+    - name: http
+      port: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kong
+  labels:
+    app.kubernetes.io/name: mastercode
+    app.kubernetes.io/component: kong
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mastercode
+      app.kubernetes.io/component: kong
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mastercode
+        app.kubernetes.io/component: kong
+    spec:
+      containers:
+        - name: kong
+          image: mastercode-supabase-kong
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: SUPABASE_ANON_KEY
+              valueFrom: { secretKeyRef: { name: supabase, key: ANON_KEY } }
+            - name: SUPABASE_SERVICE_KEY
+              valueFrom: { secretKeyRef: { name: supabase, key: SERVICE_ROLE_KEY } }
+            - { name: KONG_DATABASE, value: "off" }
+            - { name: KONG_DECLARATIVE_CONFIG, value: /usr/local/kong/kong.yml }
+            - { name: KONG_ROUTER_FLAVOR, value: expressions }
+            - { name: KONG_DNS_ORDER, value: "LAST,A,CNAME" }
+            - { name: KONG_DNS_NOT_FOUND_TTL, value: "1" }
+            - { name: KONG_DNS_VALID_TTL, value: "5" }
+            - { name: KONG_PLUGINS, value: "request-transformer,cors,key-auth,acl" }
+            - { name: KONG_NGINX_PROXY_PROXY_BUFFER_SIZE, value: 160k }
+            - { name: KONG_NGINX_PROXY_PROXY_BUFFERS, value: "64 160k" }
+            - { name: KONG_PROXY_ACCESS_LOG, value: "/dev/stdout combined" }
+          readinessProbe:
+            exec: { command: ["kong", "health"] }
+            periodSeconds: 5
+---
+# Entrée publique de Supabase (le navigateur l'appelle directement).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kong
+  labels:
+    app.kubernetes.io/name: mastercode
+    app.kubernetes.io/component: kong
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: supabase.example
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kong
+                port:
+                  name: http
