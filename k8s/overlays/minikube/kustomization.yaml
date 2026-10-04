@@ -22,7 +22,9 @@ resources:
 
 # Images publiées par le pipeline (repo privé, un tag par composant) et
 # désignées PAR DIGEST : le cluster exécute exactement l'image signée.
-# Mises à jour par Jenkins à partir de la brique 14c.
+# Bloc RÉÉCRIT par Jenkins (stage Promote, scripts/gitops-set-images.sh du
+# dépôt MasterCode) entre les deux marqueurs : ne pas les modifier.
+# >>> images (pipeline)
 images:
   - name: mastercode
     newName: docker.io/sabri0044/mastercode
@@ -40,6 +42,7 @@ images:
     newName: docker.io/sabri0044/mastercode
     newTag: migrate-a9e6fd7
     digest: sha256:1fd6a7578e67c611e53f57ec724dc0975968355c790c515bf4c6767b460ae72a
+# <<< images (pipeline)
 
 # URL publiques de cet environnement (lues par auth).
 configMapGenerator:

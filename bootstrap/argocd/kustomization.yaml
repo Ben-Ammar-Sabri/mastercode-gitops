@@ -30,3 +30,30 @@ patches:
         name: argocd-cmd-params-cm
       data:
         server.insecure: "true"
+  # Compte local `jenkins` : token d'API seulement (pas de connexion web),
+  # utilisé par le pipeline pour SUIVRE le déploiement.
+  - target:
+      kind: ConfigMap
+      name: argocd-cm
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: argocd-cm
+      data:
+        accounts.jenkins: apiKey
+  # Droits de `jenkins` : LIRE l'application mastercode, rien d'autre (ni
+  # synchroniser, ni modifier, ni voir les autres applications).
+  - target:
+      kind: ConfigMap
+      name: argocd-rbac-cm
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: argocd-rbac-cm
+      data:
+        policy.csv: |
+          p, role:pipeline-readonly, applications, get, default/mastercode, allow
+          g, jenkins, role:pipeline-readonly
+
