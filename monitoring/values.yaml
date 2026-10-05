@@ -2,9 +2,8 @@
 # bootstrap/monitoring.yaml). Seuls les écarts aux valeurs par défaut du
 # chart sont écrits ici.
 
-# Pas d'Alertmanager pour l'instant : aucun destinataire d'alertes.
-alertmanager:
-  enabled: false
+# Alertmanager : configuration par défaut du chart, récepteur `null` (aucun
+# canal de notification) ; alertes consultables dans Grafana (Alerting).
 
 # Composants du plan de contrôle que minikube n'expose qu'en local (cibles
 # toujours DOWN) et qu'EKS ne laisse pas interroger : non surveillés.
@@ -27,15 +26,6 @@ grafana:
     ingressClassName: nginx
     hosts:
       - grafana.mastercode.localhost
-  # Pas de source de données Alertmanager (désactivé ci-dessus). Grafana
-  # garde en base une source déjà créée : deleteDatasources la retire.
-  sidecar:
-    datasources:
-      alertmanager:
-        enabled: false
-  deleteDatasources:
-    - name: Alertmanager
-      orgId: 1
 
 prometheus:
   prometheusSpec:

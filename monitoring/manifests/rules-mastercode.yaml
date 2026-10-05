@@ -1,0 +1,43 @@
+# Règles d'alerte propres à MasterCode, en plus de celles du chart.
+# Mesurées à l'entrée du cluster (métriques ingress-nginx, voir
+# ingress-nginx-metrics.yaml). `release: monitoring` : requis par le
+# sélecteur de règles de notre Prometheus.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: mastercode
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: mastercode.http
+      rules:
+        # Plus de 5 % de réponses 5xx (app ou Supabase via Kong). Sans trafic,
+        # le ratio n'existe pas : pas d'alerte.
+        - alert: MasterCodeHigh5xxRate
+          expr: |
+            sum by (ingress) (rate(nginx_ingress_controller_requests{exported_namespace="mastercode", ingress=~"app|kong", status=~"5.."}[5m]))
+              /
+            sum by (ingress) (rate(nginx_ingress_controller_requests{exported_namespace="mastercode", ingress=~"app|kong"}[5m]))
+              > 0.05
+          for: 5m
+          labels:
+            severity: critical
+            namespace: mastercode
+          annotations:
+            summary: "Trop de réponses 5xx sur l'Ingress {{ $labels.ingress }}"
+            description: "{{ $value | humanizePercentage }} des réponses de l'Ingress {{ $labels.ingress }} sont des 5xx depuis 5 min."
+        # Latence p95 de l'app au-dessus de 1 s (habituellement ~50 ms).
+        - alert: MasterCodeHighLatencyP95
+          expr: |
+            histogram_quantile(0.95,
+              sum by (le, ingress) (rate(nginx_ingress_controller_request_duration_seconds_bucket{exported_namespace="mastercode", ingress="app"}[5m]))
+            ) > 1
+          for: 10m
+          labels:
+            severity: warning
+            namespace: mastercode
+          annotations:
+            summary: "L'app MasterCode est lente (p95 > 1 s)"
+            description: "95 % des requêtes de l'Ingress {{ $labels.ingress }} répondent en moins de {{ $value | humanizeDuration }}, au-delà de 1 s depuis 10 min."
