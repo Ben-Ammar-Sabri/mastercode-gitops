@@ -27,11 +27,15 @@ grafana:
     ingressClassName: nginx
     hosts:
       - grafana.mastercode.localhost
-  # Pas de source de données Alertmanager (désactivé ci-dessus).
+  # Pas de source de données Alertmanager (désactivé ci-dessus). Grafana
+  # garde en base une source déjà créée : deleteDatasources la retire.
   sidecar:
     datasources:
       alertmanager:
         enabled: false
+  deleteDatasources:
+    - name: Alertmanager
+      orgId: 1
 
 prometheus:
   prometheusSpec:
