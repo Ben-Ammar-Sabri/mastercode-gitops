@@ -27,6 +27,11 @@ grafana:
     ingressClassName: nginx
     hosts:
       - grafana.mastercode.localhost
+  # Pas de source de données Alertmanager (désactivé ci-dessus).
+  sidecar:
+    datasources:
+      alertmanager:
+        enabled: false
 
 prometheus:
   prometheusSpec:
