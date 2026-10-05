@@ -1,0 +1,42 @@
+# Réglages du chart kube-prometheus-stack (version épinglée dans
+# bootstrap/monitoring.yaml). Seuls les écarts aux valeurs par défaut du
+# chart sont écrits ici.
+
+# Pas d'Alertmanager pour l'instant : aucun destinataire d'alertes.
+alertmanager:
+  enabled: false
+
+# Composants du plan de contrôle que minikube n'expose qu'en local (cibles
+# toujours DOWN) et qu'EKS ne laisse pas interroger : non surveillés.
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+grafana:
+  # Identifiants admin dans le Secret `grafana-admin`, créé hors Git par
+  # monitoring/setup.sh (clés admin-user / admin-password).
+  admin:
+    existingSecret: grafana-admin
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hosts:
+      - grafana.mastercode.localhost
+
+prometheus:
+  prometheusSpec:
+    # Historique de 3 jours, plafonné sous la taille du volume.
+    retention: 3d
+    retentionSize: 4GB
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 5Gi
