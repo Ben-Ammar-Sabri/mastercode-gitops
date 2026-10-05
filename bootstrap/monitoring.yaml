@@ -2,12 +2,15 @@
 # node-exporter, kube-state-metrics) dans le namespace monitoring.
 #
 #   monitoring/setup.sh
+#   monitoring/ingress-nginx-metrics.sh
 #   kubectl apply -f bootstrap/monitoring.yaml
 #
 # Source 1 : le chart officiel, version ÉPINGLÉE (monter de version = changer
 #            targetRevision volontairement). 91.9.0 : digest du dépôt Helm
 #            75ee7cf15ee9492faf1babc0682237caf6ba706700370cd34b1ea261cee737fe.
 # Source 2 : ce dépôt, d'où vient notre monitoring/values.yaml ($values).
+# Source 3 : ce dépôt, monitoring/manifests (métriques ingress-nginx,
+#            dashboards).
 # ServerSideApply : les CRD du chart dépassent la taille d'annotation de
 # l'apply classique (même cas qu'Argo CD).
 apiVersion: argoproj.io/v1alpha1
@@ -28,6 +31,9 @@ spec:
     - repoURL: git@github.com:Ben-Ammar-Sabri/mastercode-gitops.git
       targetRevision: main
       ref: values
+    - repoURL: git@github.com:Ben-Ammar-Sabri/mastercode-gitops.git
+      targetRevision: main
+      path: monitoring/manifests
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring

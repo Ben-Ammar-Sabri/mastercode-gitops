@@ -11,7 +11,8 @@ k8s/overlays/minikube/    environnement local (images, noms d'hôte, URL) + setu
 bootstrap/argocd/         installation d'Argo CD v3.5.3 (+ interface via l'Ingress)
 bootstrap/application.yaml  Application Argo CD « mastercode »
 bootstrap/monitoring.yaml   Application Argo CD « monitoring » (chart Helm kube-prometheus-stack)
-monitoring/               réglages du monitoring (values.yaml) + setup.sh
+monitoring/               réglages du monitoring (values.yaml), manifests/ (métriques
+                          ingress-nginx, dashboards), setup.sh, ingress-nginx-metrics.sh
 bootstrap/repo-secret.sh  accès d'Argo CD à ce dépôt (clé de déploiement, lecture seule)
 ```
 
@@ -22,6 +23,7 @@ kubectl apply -k bootstrap/argocd --server-side --force-conflicts
 bootstrap/repo-secret.sh <clé privée SSH de la deploy key>
 kubectl apply -f bootstrap/application.yaml
 monitoring/setup.sh
+monitoring/ingress-nginx-metrics.sh   # à relancer après chaque `minikube start`
 kubectl apply -f bootstrap/monitoring.yaml
 ```
 Les secrets ne sont jamais dans ce dépôt.

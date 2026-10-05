@@ -1,0 +1,22 @@
+# Compléments au chart kube-prometheus-stack (3e source de l'Application
+# monitoring) : métriques d'ingress-nginx et dashboards Grafana.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ingress-nginx-metrics.yaml
+
+# Dashboards : ConfigMaps avec le label grafana_dashboard=1, chargés par
+# Grafana (sidecar).
+# ingress-nginx.json = dashboard officiel, copié tel quel :
+#   https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.15.1/deploy/grafana/dashboards/nginx.json
+#   sha256 bde34d97540dd79603c5825f3af89f84421519a8247c267d6f5f3dd7690786f4
+configMapGenerator:
+  - name: dashboard-ingress-nginx
+    namespace: monitoring
+    files:
+      - dashboards/ingress-nginx.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
