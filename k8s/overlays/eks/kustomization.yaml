@@ -96,6 +96,19 @@ patches:
           alb.ingress.kubernetes.io/group.order: "10"
           alb.ingress.kubernetes.io/healthcheck-port: "8100"
           alb.ingress.kubernetes.io/healthcheck-path: /status
+  # Postgres : un volume EBS neuf (ext4) contient lost+found à sa racine, et
+  # initdb refuse un dossier non vide. Les données vont dans un sous-dossier
+  # du volume (minikube : volume vide, données à la racine, inchangé).
+  - target:
+      kind: StatefulSet
+      name: db
+    patch: |-
+      - op: test
+        path: /spec/template/spec/containers/0/volumeMounts/0/name
+        value: data
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/0/subPath
+        value: pgdata
   # Kong : API de statut (lecture seule, sans clé) pour le contrôle de santé
   # de l'ALB ; « / » répond 404 et les routes Supabase exigent une clé.
   - target:
