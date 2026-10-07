@@ -25,20 +25,20 @@ resources:
 images:
   - name: mastercode
     newName: docker.io/sabri0044/mastercode
-    newTag: app-eks-6f40c47
-    digest: sha256:6d37fd0a1c29bb6b3e5fd450880598ab1c8f34e850259f903117238b416a7667
+    newTag: app-eks-cdec663
+    digest: sha256:91ed6e76458a31fafa49d14c2e2d9f68612c244a48a118a79101227ba87dcb55
   - name: mastercode-supabase-db
     newName: docker.io/sabri0044/mastercode
-    newTag: db-6f40c47
-    digest: sha256:2d96ace2f83ccc658e62fc9c1e26ccf3d6bc64ac32d5c69e53778ace93efcf7e
+    newTag: db-cdec663
+    digest: sha256:a3c38d7dc3a0fc9fc11872176db8e072c2466368a636121fc3a06ff16be6aa38
   - name: mastercode-supabase-kong
     newName: docker.io/sabri0044/mastercode
-    newTag: kong-6f40c47
-    digest: sha256:88c21e9a734b5b62a03bdf00542bc1bf2f3d3ea47247e13493788ac4190212cd
+    newTag: kong-cdec663
+    digest: sha256:69cb87befde992099955bbe3faa8d524c26ba7e8e0d10bd3acb2bbd100471e8a
   - name: mastercode-supabase-migrate
     newName: docker.io/sabri0044/mastercode
-    newTag: migrate-6f40c47
-    digest: sha256:f0379ede4cd40a748134ebd788725a3b877e77999bbfe09dbfef02270cf19bc9
+    newTag: migrate-cdec663
+    digest: sha256:e7a38d2dd2fb72e001b39736b40476db09fd88ffac8d19b4478e211c83eaf36b
 # <<< images (pipeline)
 
 # URL publiques de cet environnement (lues par auth). Bloc RÉÉCRIT par
@@ -47,9 +47,9 @@ images:
 configMapGenerator:
   - name: supabase-urls
     literals:
-      - API_EXTERNAL_URL=http://eks.invalid
-      - SITE_URL=http://eks.invalid
-      - ADDITIONAL_REDIRECT_URLS=http://eks.invalid/auth/callback
+      - API_EXTERNAL_URL=http://k8s-mastercode-febac9c27f-124014774.eu-west-3.elb.amazonaws.com
+      - SITE_URL=http://k8s-mastercode-febac9c27f-124014774.eu-west-3.elb.amazonaws.com
+      - ADDITIONAL_REDIRECT_URLS=http://k8s-mastercode-febac9c27f-124014774.eu-west-3.elb.amazonaws.com/auth/callback
 # <<< urls (pipeline)
 
 patches:
