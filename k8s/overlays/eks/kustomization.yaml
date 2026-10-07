@@ -53,14 +53,6 @@ configMapGenerator:
 # <<< urls (pipeline)
 
 patches:
-  # TEST Argo CD (session du 2026-10-07) : 3 copies de l'app, à annuler.
-  - target:
-      kind: Deployment
-      name: app
-    patch: |-
-      - op: replace
-        path: /spec/replicas
-        value: 3
   # Ingress -> ALB (réglages communs dans eks/addons/lbc-values.yaml), sans
   # nom d'hôte. group.order : les règles de Kong (/auth/v1, /rest/v1) passent
   # AVANT celle de l'app (/), sinon l'app recevrait tout.
