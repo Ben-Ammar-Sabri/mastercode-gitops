@@ -12,6 +12,12 @@ DEPLOY_KEY_TITLE=argocd-eks-session
 GITOPS_REPO=Ben-Ammar-Sabri/mastercode-gitops
 export KUBECONFIG="$HOME/.kube/mastercode-eks.yaml"
 
+JQ_IMAGE=ghcr.io/jqlang/jq:1.8.1@sha256:4f34c6d23f4b1372ac789752cc955dc67c2ae177eb1b5860b75cdc5091ce6f91
+
+jq() {
+    docker run --rm -i "$JQ_IMAGE" "$@"
+}
+
 aws() {
     docker run --rm -u "$(id -u):$(id -g)" -e HOME=/aws -v "$HOME/.aws:/aws/.aws:ro" \
         "$AWSCLI_IMAGE" --profile "$PROFILE" --region "$REGION" "$@"

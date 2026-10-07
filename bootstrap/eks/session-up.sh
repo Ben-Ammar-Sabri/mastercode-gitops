@@ -11,7 +11,9 @@
 # 4. Applications : eks-addons (contrôleur d'ALB, stockage) d'abord, puis
 #    mastercode et monitoring ;
 # 5. Ingress d'Argo CD et de Grafana, réservés à l'IP publique actuelle de
-#    cette machine (IP hors Git).
+#    cette machine (IP hors Git) ;
+# 6. jeton d'API du compte Argo CD `jenkins` (lecture seule) rangé dans le
+#    credential Jenkins `argocd-eks-jenkins-token` (pipeline, paramètre EKS).
 set -eu
 ENV_FILE=${1:?usage: session-up.sh <fichier .env> <fichier user:token Docker Hub>}
 PULL_FILE=${2:?usage: session-up.sh <fichier .env> <fichier user:token Docker Hub>}
@@ -89,6 +91,33 @@ YAML
 }
 admin_ingress argocd argocd-server "argocd.$DOMAIN" argocd-server 80 /healthz
 admin_ingress monitoring grafana "grafana.$DOMAIN" monitoring-grafana 80 /api/health
+
+# Attend toute la chaîne : DNS (external-dns), certificat, ALB, Argo CD.
+echo "== Jeton Argo CD du pipeline"
+ARGOCD="https://argocd.$DOMAIN"
+i=0
+until curl -fsS -o /dev/null "$ARGOCD/healthz" 2>/dev/null; do
+    i=$((i + 15)); [ "$i" -le 1200 ] || { echo "délai dépassé : $ARGOCD" >&2; exit 1; }
+    sleep 15
+done
+ADMIN_PW=$(kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d)
+SESSION=$(jq -n --arg p "$ADMIN_PW" '{username: "admin", password: $p}' \
+    | curl -fsS -H 'Content-Type: application/json' -d @- "$ARGOCD/api/v1/session" | jq -r .token)
+TOKEN=$(curl -fsS -X POST -H 'Content-Type: application/json' -H "Authorization: Bearer $SESSION" \
+    -d '{}' "$ARGOCD/api/v1/account/jenkins/token" | jq -r .token)
+docker cp "$HOME/.jenkins-auth" jenkins-master:/tmp/auth
+docker exec -u root jenkins-master sh -c 'chown jenkins /tmp/auth && chmod 600 /tmp/auth'
+docker exec jenkins-master sh -c 'test -s /tmp/cli.jar || curl -so /tmp/cli.jar http://localhost:8080/jnlpJars/jenkins-cli.jar'
+jcli() { docker exec -i jenkins-master java -jar /tmp/cli.jar -s http://localhost:8080 -auth @/tmp/auth "$@"; }
+jcli delete-credentials system::system::jenkins _ argocd-eks-jenkins-token 2>/dev/null || true
+printf '<org.jenkinsci.plugins.plaincredentials.impl.StringCredentialsImpl>
+  <scope>GLOBAL</scope>
+  <id>argocd-eks-jenkins-token</id>
+  <description>Argo CD EKS : compte jenkins (lecture seule), session du %s</description>
+  <secret>%s</secret>
+</org.jenkinsci.plugins.plaincredentials.impl.StringCredentialsImpl>\n' "$(date +%F)" "$TOKEN" \
+    | jcli create-credentials-by-xml system::system::jenkins _
+echo "credential Jenkins argocd-eks-jenkins-token mis à jour"
 
 echo "== État"
 kubectl -n argocd get applications
