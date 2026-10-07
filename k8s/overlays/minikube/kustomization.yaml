@@ -29,7 +29,7 @@ images:
   - name: mastercode
     newName: docker.io/sabri0044/mastercode
     newTag: app-ac05f87
-    digest: sha256:184fdf0a2ba7abc7f05d6ef9efe9b19ed97307620dcd5d8dfce9dfce86a18907
+    digest: sha256:99fb09517835f2a88398f5631c90b281ec1acd4105d54d06fb4d26836746cbfe
   - name: mastercode-supabase-db
     newName: docker.io/sabri0044/mastercode
     newTag: db-ac05f87
