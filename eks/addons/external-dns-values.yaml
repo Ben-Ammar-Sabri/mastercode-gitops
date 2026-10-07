@@ -1,0 +1,29 @@
+# Réglages du chart external-dns (version épinglée dans bootstrap/eks/addons.yaml).
+# Crée dans Route 53 un alias vers l'ALB pour chaque hôte d'Ingress, et le
+# supprime quand l'Ingress disparaît (policy sync).
+
+provider:
+  name: aws
+env:
+  - name: AWS_REGION
+    value: eu-west-3
+
+# Rôle IAM associé à ce ServiceAccount par EKS Pod Identity
+# (platform/pod-identity.tf, mastercode-infra) : écriture dans la zone du
+# domaine seulement.
+serviceAccount:
+  create: true
+  name: external-dns
+
+sources:
+  - ingress
+# Domaine PROVISOIRE, remplacé en brique 19c (voir k8s/overlays/eks).
+domainFilters:
+  - demo.example.com
+policy: sync
+# Chaque enregistrement est accompagné d'un TXT qui le marque comme créé par
+# CE cluster : external-dns ne touche jamais aux autres (CAA, validation ACM).
+registry: txt
+txtOwnerId: mastercode-eks
+txtPrefix: edns-
+triggerLoopOnEvent: true
