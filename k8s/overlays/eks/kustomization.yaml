@@ -25,20 +25,20 @@ resources:
 images:
   - name: mastercode
     newName: docker.io/sabri0044/mastercode
-    newTag: app-eks-cdec663
-    digest: sha256:91ed6e76458a31fafa49d14c2e2d9f68612c244a48a118a79101227ba87dcb55
+    newTag: app-eks-48bc1ea
+    digest: sha256:6e767178a3de0461bbfa16837c4a0a042ce9b5258d435cc669d96b57508e90e9
   - name: mastercode-supabase-db
     newName: docker.io/sabri0044/mastercode
-    newTag: db-cdec663
-    digest: sha256:a3c38d7dc3a0fc9fc11872176db8e072c2466368a636121fc3a06ff16be6aa38
+    newTag: db-48bc1ea
+    digest: sha256:a4621c4717d128e7c5f5bd55e741f8a9bbb32ab13abffd53951d3645f0c86db1
   - name: mastercode-supabase-kong
     newName: docker.io/sabri0044/mastercode
-    newTag: kong-cdec663
-    digest: sha256:69cb87befde992099955bbe3faa8d524c26ba7e8e0d10bd3acb2bbd100471e8a
+    newTag: kong-48bc1ea
+    digest: sha256:f9f932dfa7263bbf48386f59236df34dc0edc5886fbfbea83d77a13a5c21857a
   - name: mastercode-supabase-migrate
     newName: docker.io/sabri0044/mastercode
-    newTag: migrate-cdec663
-    digest: sha256:e7a38d2dd2fb72e001b39736b40476db09fd88ffac8d19b4478e211c83eaf36b
+    newTag: migrate-48bc1ea
+    digest: sha256:afebc6589c0db414f601bfdfd34a61b8f3e3eee2b2d22e33d7e604fa73cfacb2
 # <<< images (pipeline)
 
 # URL publiques de cet environnement (lues par auth). Bloc RÉÉCRIT par
