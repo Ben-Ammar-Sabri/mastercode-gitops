@@ -1,10 +1,12 @@
 # Environnement cloud : cluster EKS `mastercode` (stack Terraform platform/ du
 # dépôt mastercode-infra), créé pour une session de démo puis détruit.
 #
-# Domaine : demo.example.com = PROVISOIRE, remplacé par le vrai domaine en brique 19c
-# (ici et dans bootstrap/eks/session-up.sh).
-# Accès (HTTPS, certificat ACM, un seul ALB) : https://demo.example.com et
-# https://supabase.demo.example.com
+# MODE SANS DOMAINE : tout passe par l'adresse de l'ALB (nouvelle à chaque
+# session), en HTTP, sur un seul hôte :
+#   http://<ALB>/                      -> app
+#   http://<ALB>/auth/v1, /rest/v1     -> Supabase (Kong)
+# L'adresse n'est connue qu'une fois l'ALB créé : le pipeline (paramètre
+# EKS_URL) construit l'image de l'app pour elle et écrit les URL ci-dessous.
 #
 # Prérequis (une fois par session) : bootstrap/eks/session-up.sh (Secrets
 # hors Git, Argo CD, add-ons EKS).
@@ -18,7 +20,7 @@ resources:
 
 # Images désignées PAR DIGEST, comme sur minikube. db, kong et migrate ne
 # dépendent pas de l'environnement ; l'image de l'app (URL de Supabase figée
-# au build) sera construite pour ce domaine en brique 19c.
+# au build) est construite pour l'adresse de l'ALB de la session (app-eks).
 # >>> images (pipeline)
 images:
   - name: mastercode
@@ -39,16 +41,21 @@ images:
     digest: sha256:f0379ede4cd40a748134ebd788725a3b877e77999bbfe09dbfef02270cf19bc9
 # <<< images (pipeline)
 
-# URL publiques de cet environnement (lues par auth).
+# URL publiques de cet environnement (lues par auth). Bloc RÉÉCRIT par
+# Jenkins (stage Promote, build avec EKS_URL) : ne pas modifier les marqueurs.
+# >>> urls (pipeline)
 configMapGenerator:
   - name: supabase-urls
     literals:
-      - API_EXTERNAL_URL=https://supabase.demo.example.com
-      - SITE_URL=https://demo.example.com
-      - ADDITIONAL_REDIRECT_URLS=https://demo.example.com/auth/callback
+      - API_EXTERNAL_URL=http://eks.invalid
+      - SITE_URL=http://eks.invalid
+      - ADDITIONAL_REDIRECT_URLS=http://eks.invalid/auth/callback
+# <<< urls (pipeline)
 
 patches:
-  # Ingress -> ALB (réglages communs dans eks/addons/lbc-values.yaml).
+  # Ingress -> ALB (réglages communs dans eks/addons/lbc-values.yaml), sans
+  # nom d'hôte. group.order : les règles de Kong (/auth/v1, /rest/v1) passent
+  # AVANT celle de l'app (/), sinon l'app recevrait tout.
   - target:
       kind: Ingress
       name: app
@@ -56,13 +63,13 @@ patches:
       - op: replace
         path: /spec/ingressClassName
         value: alb
-      - op: replace
+      - op: remove
         path: /spec/rules/0/host
-        value: demo.example.com
       - op: add
         path: /metadata/annotations
         value:
-          alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+          alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+          alb.ingress.kubernetes.io/group.order: "20"
           alb.ingress.kubernetes.io/healthcheck-path: /api/health
   - target:
       kind: Ingress
@@ -71,13 +78,22 @@ patches:
       - op: replace
         path: /spec/ingressClassName
         value: alb
-      - op: replace
+      - op: remove
         path: /spec/rules/0/host
-        value: supabase.demo.example.com
+      - op: replace
+        path: /spec/rules/0/http/paths
+        value:
+          - path: /auth/v1
+            pathType: Prefix
+            backend: { service: { name: kong, port: { name: http } } }
+          - path: /rest/v1
+            pathType: Prefix
+            backend: { service: { name: kong, port: { name: http } } }
       - op: add
         path: /metadata/annotations
         value:
-          alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+          alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+          alb.ingress.kubernetes.io/group.order: "10"
           alb.ingress.kubernetes.io/healthcheck-port: "8100"
           alb.ingress.kubernetes.io/healthcheck-path: /status
   # Kong : API de statut (lecture seule, sans clé) pour le contrôle de santé
@@ -106,10 +122,10 @@ patches:
               - ipBlock: { cidr: 10.20.128.0/23 }
             ports:
               - { protocol: TCP, port: 3000 }
-      # Le serveur Next.js joint Supabase par son URL publique
-      # (https://supabase.demo.example.com, via le NAT puis l'ALB) : sortie HTTPS vers
-      # Internet seulement, jamais vers les réseaux privés ni l'adresse
-      # link-local des métadonnées (169.254.0.0/16).
+      # Le serveur Next.js joint Supabase par son URL publique (http://<ALB>,
+      # via le NAT puis l'ALB) : sortie HTTP/HTTPS vers Internet seulement,
+      # jamais vers les réseaux privés ni l'adresse link-local des
+      # métadonnées (169.254.0.0/16).
       - op: replace
         path: /spec/egress
         value:
@@ -118,6 +134,7 @@ patches:
                   cidr: 0.0.0.0/0
                   except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
             ports:
+              - { protocol: TCP, port: 80 }
               - { protocol: TCP, port: 443 }
   - target:
       kind: NetworkPolicy

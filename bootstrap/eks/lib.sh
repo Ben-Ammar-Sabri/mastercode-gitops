@@ -5,7 +5,8 @@
 CLUSTER=mastercode
 REGION=eu-west-3
 PROFILE=mastercode
-# Domaine PROVISOIRE, remplacé en brique 19c (voir k8s/overlays/eks).
+# Mode domaine seulement (stack dns/ appliquée) ; sans domaine, tout passe
+# par l'adresse de l'ALB.
 DOMAIN=demo.example.com
 AWSCLI_IMAGE=amazon/aws-cli:2.37.9@sha256:92de75724b6a746951f0e8b915d86bbccd7cb55aff96cd0cb4f7017272160780
 DEPLOY_KEY_TITLE=argocd-eks-session

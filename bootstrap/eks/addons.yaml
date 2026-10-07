@@ -4,10 +4,9 @@
 # Source 1 : chart aws-load-balancer-controller, version ÉPINGLÉE. 3.6.0 :
 #            digest du dépôt Helm
 #            ee0403fcd713d6f1d28b1ff17d0d6d47e011cc4dd727a0aed0d95ae46897226a.
-# Source 2 : chart external-dns, version ÉPINGLÉE. 1.23.0 : digest
-#            6d149b9b04db1dc9e46b3693a4eca4ac90d6bba5e3b2a0fdd067ce3f7bfbc31e.
-# Source 3 : ce dépôt, d'où viennent les values des charts ($values).
-# Source 4 : ce dépôt, eks/addons/manifests (StorageClass gp3 par défaut).
+# Source 2 : ce dépôt, d'où vient eks/addons/lbc-values.yaml ($values).
+# Source 3 : ce dépôt, eks/addons/manifests (StorageClass gp3 par défaut).
+# external-dns (mode domaine seulement) : bootstrap/eks/external-dns.yaml.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -23,13 +22,6 @@ spec:
         releaseName: aws-load-balancer-controller
         valueFiles:
           - $values/eks/addons/lbc-values.yaml
-    - repoURL: https://kubernetes-sigs.github.io/external-dns
-      chart: external-dns
-      targetRevision: 1.23.0
-      helm:
-        releaseName: external-dns
-        valueFiles:
-          - $values/eks/addons/external-dns-values.yaml
     - repoURL: git@github.com:Ben-Ammar-Sabri/mastercode-gitops.git
       targetRevision: main
       ref: values

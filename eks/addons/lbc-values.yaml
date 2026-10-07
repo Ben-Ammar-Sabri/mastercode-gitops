@@ -21,14 +21,15 @@ enableServiceMutatorWebhook: false
 #   group           : un seul ALB pour app, Supabase, Argo CD et Grafana ;
 #   targetType ip   : l'ALB envoie directement aux pods (NetworkPolicies
 #                     ouvertes aux sous-réseaux publics de l'ALB) ;
-#   sslRedirectPort : HTTP redirigé vers HTTPS ;
-#   sslPolicy       : TLS 1.2 minimum, chiffrements forts seulement.
-# Certificat : trouvé dans ACM d'après les noms d'hôte des Ingress.
+#   sslPolicy       : TLS 1.2 minimum, chiffrements forts seulement (listeners
+#                     HTTPS, mode domaine).
+# Mode sans domaine : HTTP seulement (aucun certificat possible pour l'adresse
+# de l'ALB). Mode domaine : ajouter `sslRedirectPort: "443"` (HTTP -> HTTPS),
+# certificat trouvé dans ACM d'après les noms d'hôte des Ingress.
 ingressClassParams:
   spec:
     group:
       name: mastercode
     scheme: internet-facing
     targetType: ip
-    sslRedirectPort: "443"
     sslPolicy: ELBSecurityPolicy-TLS13-1-2-Res-2021-06

@@ -1,0 +1,34 @@
+# Application Argo CD (MODE DOMAINE seulement : stack dns/ appliquée et
+# use_domain = true dans platform/) : external-dns crée dans Route 53 les
+# alias vers l'ALB. Non appliquée en mode sans domaine (adresse de l'ALB).
+#
+#   kubectl apply -f bootstrap/eks/external-dns.yaml
+#
+# Source 1 : chart external-dns, version ÉPINGLÉE. 1.23.0 : digest
+#            6d149b9b04db1dc9e46b3693a4eca4ac90d6bba5e3b2a0fdd067ce3f7bfbc31e.
+# Source 2 : ce dépôt, d'où vient eks/addons/external-dns-values.yaml ($values).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: external-dns
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://kubernetes-sigs.github.io/external-dns
+      chart: external-dns
+      targetRevision: 1.23.0
+      helm:
+        releaseName: external-dns
+        valueFiles:
+          - $values/eks/addons/external-dns-values.yaml
+    - repoURL: git@github.com:Ben-Ammar-Sabri/mastercode-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

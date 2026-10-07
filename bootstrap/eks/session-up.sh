@@ -10,10 +10,12 @@
 #    (supprimée par session-down.sh) ;
 # 4. Applications : eks-addons (contrôleur d'ALB, stockage) d'abord, puis
 #    mastercode et monitoring ;
-# 5. Ingress d'Argo CD et de Grafana, réservés à l'IP publique actuelle de
-#    cette machine (IP hors Git) ;
+# 5. Ingress d'Argo CD (port 8080 de l'ALB) et de Grafana (port 3000),
+#    réservés à l'IP publique actuelle de cette machine (IP hors Git) ;
 # 6. jeton d'API du compte Argo CD `jenkins` (lecture seule) rangé dans le
-#    credential Jenkins `argocd-eks-jenkins-token` (pipeline, paramètre EKS).
+#    credential Jenkins `argocd-eks-jenkins-token` (pipeline, paramètre EKS) ;
+# 7. affiche l'adresse de l'ALB (EKS_URL) et la commande du build Jenkins qui
+#    construit l'app pour cette adresse et la déploie.
 set -eu
 ENV_FILE=${1:?usage: session-up.sh <fichier .env> <fichier user:token Docker Hub>}
 PULL_FILE=${2:?usage: session-up.sh <fichier .env> <fichier user:token Docker Hub>}
@@ -63,7 +65,7 @@ wait_app mastercode 900
 # encore bloquerait la construction de tout l'ALB (groupe commun).
 echo "== Interfaces d'administration (IP actuelle seulement)"
 MY_IP=$(curl -fsS https://checkip.amazonaws.com)
-admin_ingress() { # <namespace> <nom> <hôte> <service> <port> <chemin de santé>
+admin_ingress() { # <namespace> <nom> <port de l'ALB> <service> <port> <chemin de santé>
     kubectl apply -f - <<YAML
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -71,14 +73,13 @@ metadata:
   name: $2
   namespace: $1
   annotations:
-    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": $3}]'
     alb.ingress.kubernetes.io/healthcheck-path: $6
     alb.ingress.kubernetes.io/conditions.$4: '[{"field": "source-ip", "sourceIpConfig": {"values": ["$MY_IP/32"]}}]'
 spec:
   ingressClassName: alb
   rules:
-    - host: $3
-      http:
+    - http:
         paths:
           - path: /
             pathType: Prefix
@@ -89,12 +90,20 @@ spec:
                   number: $5
 YAML
 }
-admin_ingress argocd argocd-server "argocd.$DOMAIN" argocd-server 80 /healthz
-admin_ingress monitoring grafana "grafana.$DOMAIN" monitoring-grafana 80 /api/health
+admin_ingress argocd argocd-server 8080 argocd-server 80 /healthz
+admin_ingress monitoring grafana 3000 monitoring-grafana 80 /api/health
 
-# Attend toute la chaîne : DNS (external-dns), certificat, ALB, Argo CD.
+echo "== Adresse de l'ALB"
+i=0
+until ALB=$(kubectl -n mastercode get ingress app -o jsonpath='{.status.loadBalancer.ingress[0].hostname}') && [ -n "$ALB" ]; do
+    i=$((i + 15)); [ "$i" -le 900 ] || { echo "délai dépassé : adresse de l'ALB" >&2; exit 1; }
+    sleep 15
+done
+echo "$ALB"
+
+# Attend l'ALB (création, DNS public) et Argo CD derrière lui.
 echo "== Jeton Argo CD du pipeline"
-ARGOCD="https://argocd.$DOMAIN"
+ARGOCD="http://$ALB:8080"
 i=0
 until curl -fsS -o /dev/null "$ARGOCD/healthz" 2>/dev/null; do
     i=$((i + 15)); [ "$i" -le 1200 ] || { echo "délai dépassé : $ARGOCD" >&2; exit 1; }
@@ -122,3 +131,12 @@ echo "credential Jenkins argocd-eks-jenkins-token mis à jour"
 echo "== État"
 kubectl -n argocd get applications
 kubectl get ingress -A
+cat <<MSG
+
+EKS_URL=http://$ALB
+  app        : http://$ALB/
+  Argo CD    : http://$ALB:8080/   (ton IP seulement)
+  Grafana    : http://$ALB:3000/   (ton IP seulement)
+Prochaine étape : construire et déployer l'app pour cette adresse :
+  jenkins-cli build mastercode-pipeline -s -v -p EKS=true -p EKS_URL=http://$ALB
+MSG
