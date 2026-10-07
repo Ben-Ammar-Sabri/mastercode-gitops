@@ -1,0 +1,7 @@
+# Écarts EKS, appliqués APRÈS monitoring/values.yaml (bootstrap/eks/monitoring.yaml).
+
+grafana:
+  # Ingress créé par bootstrap/eks/session-up.sh : il porte la restriction à
+  # l'IP de l'administrateur, qui ne doit pas être écrite dans Git.
+  ingress:
+    enabled: false

@@ -1,0 +1,38 @@
+# Application Argo CD : composants propres à EKS, à installer AVANT les
+# autres applications (bootstrap/eks/session-up.sh attend qu'elle soit saine).
+#
+# Source 1 : chart aws-load-balancer-controller, version ÉPINGLÉE. 3.6.0 :
+#            digest du dépôt Helm
+#            ee0403fcd713d6f1d28b1ff17d0d6d47e011cc4dd727a0aed0d95ae46897226a.
+# Source 2 : ce dépôt, d'où vient eks/addons/lbc-values.yaml ($values).
+# Source 3 : ce dépôt, eks/addons/manifests (StorageClass gp3 par défaut).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: eks-addons
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://aws.github.io/eks-charts
+      chart: aws-load-balancer-controller
+      targetRevision: 3.6.0
+      helm:
+        releaseName: aws-load-balancer-controller
+        valueFiles:
+          - $values/eks/addons/lbc-values.yaml
+    - repoURL: git@github.com:Ben-Ammar-Sabri/mastercode-gitops.git
+      targetRevision: main
+      ref: values
+    - repoURL: git@github.com:Ben-Ammar-Sabri/mastercode-gitops.git
+      targetRevision: main
+      path: eks/addons/manifests
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

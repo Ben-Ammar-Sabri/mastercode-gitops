@@ -1,0 +1,28 @@
+# Application Argo CD (EKS) : le dossier k8s/overlays/eks de ce dépôt doit
+# tourner dans le namespace mastercode du cluster.
+#
+#   kubectl apply -f bootstrap/eks/application.yaml   (fait par session-up.sh)
+#
+#   automated  : chaque commit sur main est appliqué sans intervention ;
+#   prune      : ce qui disparaît de Git est supprimé du cluster ;
+#   selfHeal   : toute modification faite à la main est annulée.
+# Les Secrets `supabase` et `dockerhub-pull` ne sont pas dans Git (créés par
+# bootstrap/eks/session-up.sh) : Argo CD ne les gère pas, ne les supprime pas.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mastercode
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:Ben-Ammar-Sabri/mastercode-gitops.git
+    targetRevision: main
+    path: k8s/overlays/eks
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mastercode
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

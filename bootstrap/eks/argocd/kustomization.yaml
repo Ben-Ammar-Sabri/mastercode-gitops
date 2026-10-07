@@ -1,0 +1,20 @@
+# Argo CD sur EKS : même installation que sur minikube (bootstrap/argocd :
+# v3.5.3, compte `jenkins` en lecture seule), sans son Ingress nginx.
+# L'Ingress ALB est créé par bootstrap/eks/session-up.sh (restreint à l'IP de
+# l'administrateur, hors Git). TLS terminé par l'ALB : server.insecure reste.
+#
+#   kubectl apply -k bootstrap/eks/argocd --server-side --force-conflicts
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../argocd
+
+patches:
+  - patch: |-
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: argocd-server
+        namespace: argocd

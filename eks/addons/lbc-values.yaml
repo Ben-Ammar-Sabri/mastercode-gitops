@@ -1,0 +1,34 @@
+# Réglages du chart aws-load-balancer-controller (version épinglée dans
+# bootstrap/eks/addons.yaml). Seuls les écarts aux valeurs par défaut.
+
+clusterName: mastercode
+region: eu-west-3
+# Les pods n'ont pas accès à IMDS (hop limit 1, voir platform/eks.tf) : le
+# contrôleur trouve le VPC par son tag Name, l'ID changeant à chaque apply.
+vpcTags:
+  Name: mastercode
+
+# Rôle IAM associé à ce ServiceAccount par EKS Pod Identity
+# (platform/pod-identity.tf, mastercode-infra).
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller
+
+# Pas de Service de type LoadBalancer : webhook inutile.
+enableServiceMutatorWebhook: false
+
+# Réglages communs à tous les Ingress de classe `alb` :
+#   group           : un seul ALB pour app, Supabase, Argo CD et Grafana ;
+#   targetType ip   : l'ALB envoie directement aux pods (NetworkPolicies
+#                     ouvertes aux sous-réseaux publics de l'ALB) ;
+#   sslRedirectPort : HTTP redirigé vers HTTPS ;
+#   sslPolicy       : TLS 1.2 minimum, chiffrements forts seulement.
+# Certificat : trouvé dans ACM d'après les noms d'hôte des Ingress.
+ingressClassParams:
+  spec:
+    group:
+      name: mastercode
+    scheme: internet-facing
+    targetType: ip
+    sslRedirectPort: "443"
+    sslPolicy: ELBSecurityPolicy-TLS13-1-2-Res-2021-06

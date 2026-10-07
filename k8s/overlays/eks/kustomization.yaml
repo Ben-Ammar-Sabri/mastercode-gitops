@@ -1,0 +1,133 @@
+# Environnement cloud : cluster EKS `mastercode` (stack Terraform platform/ du
+# dépôt mastercode-infra), créé pour une session de démo puis détruit.
+#
+# Domaine : demo.example.com = PROVISOIRE, remplacé par le vrai domaine en brique 19c
+# (ici et dans bootstrap/eks/session-up.sh).
+# Accès (HTTPS, certificat ACM, un seul ALB) : https://demo.example.com et
+# https://supabase.demo.example.com
+#
+# Prérequis (une fois par session) : bootstrap/eks/session-up.sh (Secrets
+# hors Git, Argo CD, add-ons EKS).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: mastercode
+
+resources:
+  - ../../base
+
+# Images désignées PAR DIGEST, comme sur minikube. db, kong et migrate ne
+# dépendent pas de l'environnement ; l'image de l'app (URL de Supabase figée
+# au build) sera construite pour ce domaine en brique 19c.
+# >>> images (pipeline)
+images:
+  - name: mastercode
+    newName: docker.io/sabri0044/mastercode
+    newTag: app-a71285b
+    digest: sha256:fb03351b3012a6c0612a5c8d5b6d3cae1b21837eb2ff3ea6558b635e0a6bd744
+  - name: mastercode-supabase-db
+    newName: docker.io/sabri0044/mastercode
+    newTag: db-a71285b
+    digest: sha256:9749fe85fdf58c237c7001ac66bf7bda69d700d49b2c0db606815ab4b58de42a
+  - name: mastercode-supabase-kong
+    newName: docker.io/sabri0044/mastercode
+    newTag: kong-a71285b
+    digest: sha256:3251e74c3a73296bb4d2a492e0f2222030f6e8cab048756d8ce8fa223cbc5f2c
+  - name: mastercode-supabase-migrate
+    newName: docker.io/sabri0044/mastercode
+    newTag: migrate-a71285b
+    digest: sha256:191d19e79a6f46053d601a8dd4685d03fbaebcf67dfb52ef454751b4531b59bb
+# <<< images (pipeline)
+
+# URL publiques de cet environnement (lues par auth).
+configMapGenerator:
+  - name: supabase-urls
+    literals:
+      - API_EXTERNAL_URL=https://supabase.demo.example.com
+      - SITE_URL=https://demo.example.com
+      - ADDITIONAL_REDIRECT_URLS=https://demo.example.com/auth/callback
+
+patches:
+  # Ingress -> ALB (réglages communs dans eks/addons/lbc-values.yaml).
+  - target:
+      kind: Ingress
+      name: app
+    patch: |-
+      - op: replace
+        path: /spec/ingressClassName
+        value: alb
+      - op: replace
+        path: /spec/rules/0/host
+        value: demo.example.com
+      - op: add
+        path: /metadata/annotations
+        value:
+          alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+          alb.ingress.kubernetes.io/healthcheck-path: /api/health
+  - target:
+      kind: Ingress
+      name: kong
+    patch: |-
+      - op: replace
+        path: /spec/ingressClassName
+        value: alb
+      - op: replace
+        path: /spec/rules/0/host
+        value: supabase.demo.example.com
+      - op: add
+        path: /metadata/annotations
+        value:
+          alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+          alb.ingress.kubernetes.io/healthcheck-port: "8100"
+          alb.ingress.kubernetes.io/healthcheck-path: /status
+  # Kong : API de statut (lecture seule, sans clé) pour le contrôle de santé
+  # de l'ALB ; « / » répond 404 et les routes Supabase exigent une clé.
+  - target:
+      kind: Deployment
+      name: kong
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: KONG_STATUS_LISTEN, value: "0.0.0.0:8100" }
+      - op: add
+        path: /spec/template/spec/containers/0/ports/-
+        value: { name: status, containerPort: 8100 }
+  # NetworkPolicies : sur EKS, le trafic entrant vient de l'ALB (sous-réseaux
+  # publics 10.20.128.0/23, voir platform/network.tf) et non plus du
+  # namespace ingress-nginx.
+  - target:
+      kind: NetworkPolicy
+      name: app
+    patch: |-
+      - op: replace
+        path: /spec/ingress
+        value:
+          - from:
+              - ipBlock: { cidr: 10.20.128.0/23 }
+            ports:
+              - { protocol: TCP, port: 3000 }
+      # Le serveur Next.js joint Supabase par son URL publique
+      # (https://supabase.demo.example.com, via le NAT puis l'ALB) : sortie HTTPS vers
+      # Internet seulement, jamais vers les réseaux privés ni l'adresse
+      # link-local des métadonnées (169.254.0.0/16).
+      - op: replace
+        path: /spec/egress
+        value:
+          - to:
+              - ipBlock:
+                  cidr: 0.0.0.0/0
+                  except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
+            ports:
+              - { protocol: TCP, port: 443 }
+  - target:
+      kind: NetworkPolicy
+      name: kong
+    patch: |-
+      - op: replace
+        path: /spec/ingress
+        value:
+          - from:
+              - ipBlock: { cidr: 10.20.128.0/23 }
+            ports:
+              - { protocol: TCP, port: 8000 }
+              - { protocol: TCP, port: 8100 }

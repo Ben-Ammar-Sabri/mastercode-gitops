@@ -1,0 +1,95 @@
+#!/bin/sh
+# Met en place l'environnement EKS d'une session de démo, APRÈS
+# `./tf.sh platform apply` (dépôt mastercode-infra). Depuis la racine du dépôt :
+#
+#   bootstrap/eks/session-up.sh <fichier .env> <fichier user:token Docker Hub>
+#
+# 1. kubeconfig de session (~/.kube/mastercode-eks.yaml) ;
+# 2. Secrets hors Git : `supabase`, `dockerhub-pull`, `grafana-admin` ;
+# 3. Argo CD + clé de déploiement GitHub LECTURE SEULE propre à la session
+#    (supprimée par session-down.sh) ;
+# 4. Applications : eks-addons (contrôleur d'ALB, stockage) d'abord, puis
+#    mastercode et monitoring ;
+# 5. Ingress d'Argo CD et de Grafana, réservés à l'IP publique actuelle de
+#    cette machine (IP hors Git).
+set -eu
+ENV_FILE=${1:?usage: session-up.sh <fichier .env> <fichier user:token Docker Hub>}
+PULL_FILE=${2:?usage: session-up.sh <fichier .env> <fichier user:token Docker Hub>}
+. "$(dirname "$0")/lib.sh"
+
+echo "== kubeconfig, nœuds"
+write_kubeconfig
+kubectl wait --for=condition=Ready nodes --all --timeout=600s
+
+echo "== Secrets"
+kubectl create namespace mastercode --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n mastercode create secret generic supabase \
+    --from-env-file="$ENV_FILE" --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n mastercode create secret docker-registry dockerhub-pull \
+    --docker-server=https://index.docker.io/v1/ \
+    --docker-username="$(cut -d: -f1 "$PULL_FILE")" \
+    --docker-password="$(cut -d: -f2- "$PULL_FILE")" \
+    --dry-run=client -o yaml | kubectl apply -f -
+monitoring/setup.sh
+
+echo "== Argo CD"
+kubectl apply -k bootstrap/eks/argocd --server-side --force-conflicts
+kubectl -n argocd rollout status deployment/argocd-repo-server --timeout=300s
+kubectl -n argocd rollout status deployment/argocd-server --timeout=300s
+kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
+
+echo "== Clé de déploiement (lecture seule)"
+for id in $(gh repo deploy-key list --repo "$GITOPS_REPO" --json id,title \
+        --jq ".[] | select(.title == \"$DEPLOY_KEY_TITLE\") | .id"); do
+    gh repo deploy-key delete "$id" --repo "$GITOPS_REPO"
+done
+KEYDIR=$(mktemp -d)
+trap 'rm -rf "$KEYDIR"' EXIT
+ssh-keygen -q -t ed25519 -N '' -C "$DEPLOY_KEY_TITLE" -f "$KEYDIR/key"
+gh repo deploy-key add "$KEYDIR/key.pub" --repo "$GITOPS_REPO" --title "$DEPLOY_KEY_TITLE"
+bootstrap/repo-secret.sh "$KEYDIR/key"
+
+echo "== Applications"
+kubectl apply -f bootstrap/eks/addons.yaml
+wait_app eks-addons 900
+kubectl -n kube-system rollout status deployment/aws-load-balancer-controller --timeout=300s
+kubectl apply -f bootstrap/eks/application.yaml -f bootstrap/eks/monitoring.yaml
+wait_app monitoring 1800
+wait_app mastercode 900
+
+# Créés après les applications : un Ingress dont le Service n'existe pas
+# encore bloquerait la construction de tout l'ALB (groupe commun).
+echo "== Interfaces d'administration (IP actuelle seulement)"
+MY_IP=$(curl -fsS https://checkip.amazonaws.com)
+admin_ingress() { # <namespace> <nom> <hôte> <service> <port> <chemin de santé>
+    kubectl apply -f - <<YAML
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: $2
+  namespace: $1
+  annotations:
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/healthcheck-path: $6
+    alb.ingress.kubernetes.io/conditions.$4: '[{"field": "source-ip", "sourceIpConfig": {"values": ["$MY_IP/32"]}}]'
+spec:
+  ingressClassName: alb
+  rules:
+    - host: $3
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: $4
+                port:
+                  number: $5
+YAML
+}
+admin_ingress argocd argocd-server "argocd.$DOMAIN" argocd-server 80 /healthz
+admin_ingress monitoring grafana "grafana.$DOMAIN" monitoring-grafana 80 /api/health
+
+echo "== État"
+kubectl -n argocd get applications
+kubectl get ingress -A

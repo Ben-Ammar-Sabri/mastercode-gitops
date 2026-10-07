@@ -1,0 +1,16 @@
+# Classe de stockage par défaut sur EKS : volumes EBS gp3 chiffrés, créés
+# dans la zone du nœud où le pod est placé (WaitForFirstConsumer), supprimés
+# avec leur PVC.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gp3
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+  encrypted: "true"
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Delete
+allowVolumeExpansion: true

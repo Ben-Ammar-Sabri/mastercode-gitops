@@ -1,0 +1,32 @@
+# Application Argo CD (EKS) : même chart et mêmes réglages que sur minikube
+# (bootstrap/monitoring.yaml), plus monitoring/values-eks.yaml.
+# Pas de monitoring/manifests : métriques et dashboard ingress-nginx, absent
+# sur EKS (l'ALB remplace ingress-nginx).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 91.9.0
+      helm:
+        releaseName: monitoring
+        valueFiles:
+          - $values/monitoring/values.yaml
+          - $values/monitoring/values-eks.yaml
+    - repoURL: git@github.com:Ben-Ammar-Sabri/mastercode-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
