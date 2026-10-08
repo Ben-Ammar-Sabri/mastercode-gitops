@@ -26,7 +26,7 @@ images:
   - name: mastercode
     newName: docker.io/sabri0044/mastercode
     newTag: app-eks-ac05f87
-    digest: sha256:4a06ca2559c6e789961783b840fdb598dd329facae6e6a88b66b2c6da8205483
+    digest: sha256:0d44e2bf158aa81d1cd85006b7e78af2de4f1f0a07ebf5c53be4b6cb88974715
   - name: mastercode-supabase-db
     newName: docker.io/sabri0044/mastercode
     newTag: db-ac05f87
@@ -47,9 +47,9 @@ images:
 configMapGenerator:
   - name: supabase-urls
     literals:
-      - API_EXTERNAL_URL=http://k8s-mastercode-febac9c27f-124014774.eu-west-3.elb.amazonaws.com
-      - SITE_URL=http://k8s-mastercode-febac9c27f-124014774.eu-west-3.elb.amazonaws.com
-      - ADDITIONAL_REDIRECT_URLS=http://k8s-mastercode-febac9c27f-124014774.eu-west-3.elb.amazonaws.com/auth/callback
+      - API_EXTERNAL_URL=http://k8s-mastercode-febac9c27f-1814278301.eu-west-3.elb.amazonaws.com
+      - SITE_URL=http://k8s-mastercode-febac9c27f-1814278301.eu-west-3.elb.amazonaws.com
+      - ADDITIONAL_REDIRECT_URLS=http://k8s-mastercode-febac9c27f-1814278301.eu-west-3.elb.amazonaws.com/auth/callback
 # <<< urls (pipeline)
 
 patches:
